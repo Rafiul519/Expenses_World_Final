@@ -487,14 +487,91 @@
   </div>
 </div>
 
-  <script>
-const password = prompt("Enter Password");
+<script>
+const PASSWORD = "1991";
+const pass = prompt("🔐 ENTER ACCESS KEY");
 
-if (password !== "1992") {
-    document.body.innerHTML = "<h1 style='text-align:center;margin-top:100px;'>❌ Access Denied</h1>";
-    throw new Error("Unauthorized");
+if (pass !== PASSWORD) {
+
+document.body.innerHTML = `
+<style>
+body{
+margin:0;
+background:#000;
+color:#00ff00;
+font-family:monospace;
+overflow:hidden;
 }
-  </script>
+#screen{
+padding:20px;
+white-space:pre-wrap;
+font-size:18px;
+}
+.cursor{
+display:inline-block;
+width:10px;
+background:#00ff00;
+animation:blink .6s infinite;
+}
+@keyframes blink{
+50%{opacity:0;}
+}
+.glitch{
+animation:glitch .08s infinite;
+}
+@keyframes glitch{
+0%{transform:translate(2px,0);}
+50%{transform:translate(-2px,0);}
+100%{transform:translate(2px,0);}
+}
+</style>
+
+<div id="screen" class="glitch"></div>
+`;
+
+const screen=document.getElementById("screen");
+
+const lines=[
+"> Connecting...",
+"> Loading security protocol...",
+"> Encrypting session...",
+"> Scanning...",
+"> Checking access key...",
+"> ERROR : INVALID PASSWORD",
+"> Access Blocked",
+"",
+"████████████████████",
+"ACCESS DENIED",
+"████████████████████",
+"",
+" Hatt bukachuda 😂 NICE TRY!",
+"FUCCCCCKKKKK YOOOOOUUUUU🫵"
+];
+
+let i=0;
+
+function type(){
+if(i<lines.length){
+screen.innerHTML+=lines[i]+"<br>";
+i++;
+setTimeout(type,700);
+}else{
+let t=20;
+const timer=setInterval(()=>{
+screen.innerHTML+="<br>Returning in "+t+"...";
+t--;
+if(t<0){
+clearInterval(timer);
+location.reload();
+}
+},1000);
+}
+}
+type();
+
+throw new Error();
+}
+</script>
   <!-- ====================================================
        SCROLL-TO-TOP BUTTON
        Hidden until the user scrolls down a bit.

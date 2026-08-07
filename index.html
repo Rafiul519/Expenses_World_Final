@@ -493,6 +493,17 @@ const pass = prompt("🔐 ENTER ACCESS KEY");
 
 if (pass !== PASSWORD) {
 
+  if (navigator.vibrate) {
+    navigator.vibrate([
+        200,100,
+        200,100,
+        500,150,
+        200,100,
+        300,20, 
+        800
+    ]);
+  }
+
 document.body.innerHTML = `
 <style>
 body{

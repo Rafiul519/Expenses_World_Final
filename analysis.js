@@ -57,14 +57,54 @@ function getAnalysisFilters() {
 // LOAD ANALYSIS DATA
 // ============================================================
 
+let analysisLoadedOnce = false;
+let analysisDirty = false;
+let chartLibPromise = null;
+
+function markAnalysisDirty() {
+  analysisDirty = true;
+}
+
+// Chart.js (~200KB) is downloaded only when Analysis is opened,
+// so it no longer slows down the first page load.
+function loadChartLibrary() {
+  if (window.Chart) return Promise.resolve();
+
+  if (!chartLibPromise) {
+    chartLibPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/chart.js";
+      script.onload = resolve;
+      script.onerror = () => {
+        chartLibPromise = null;
+        reject(new Error("Charts could not be loaded."));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  return chartLibPromise;
+}
+
 async function loadAnalysis() {
+  analysisLoadedOnce = true;
+  analysisDirty = false;
+
   try {
-    setEmptyMessage(analysisEls.topItemsList, "Loading analysis...");
-
     const filters = getAnalysisFilters();
-    const data = await api.getAnalysis(filters);
 
-    renderAnalysis(data);
+    if (api.peek("getAnalysis", filters) === undefined) {
+      setEmptyMessage(analysisEls.topItemsList, "Loading analysis...");
+    }
+
+    // Start downloading data and the chart library at the same time.
+    const libPromise = loadChartLibrary();
+
+    await api.swr("getAnalysis", filters, (data) => {
+      libPromise.then(() => renderAnalysis(data)).catch((e) => {
+        console.error("Analysis render failed:", e);
+      });
+    });
 
   } catch (error) {
     console.error("Analysis load failed:", error);
@@ -367,7 +407,14 @@ function initAnalysis() {
   setActivePeriodButton(selectedAnalysisPeriod);
   hideElement(analysisEls.customDateRange);
 
-  loadAnalysis();
+  // Loads only when the Analysis tab is opened.
+  document.addEventListener("ew:tab", (event) => {
+    if (event.detail.id !== "analysis") return;
+
+    if (!analysisLoadedOnce || analysisDirty) {
+      loadAnalysis();
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", initAnalysis);

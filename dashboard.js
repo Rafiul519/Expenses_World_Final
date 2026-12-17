@@ -100,10 +100,19 @@ function renderDashboard(summary, clearHistory) {
     dashboardEls.equalShareAmount.textContent = formatMoney(summary.equalShare || 0);
   }
 
-  renderLastCleared(clearHistory || []);
+  // Only draw "Last Cleared" once Clear History has really loaded,
+  // otherwise it would flash "Not cleared yet" by mistake.
+  if (Array.isArray(clearHistory)) {
+    renderLastCleared(clearHistory);
+  }
   renderPersonWisePaid(summary.personWisePaid || {});
   renderSettlementSuggestions(summary.settlements || []);
   renderAverages(summary.averages || {});
+
+  // Tell the Add Expense screen the latest bill (small chip at the top).
+  if (typeof window.updateBillChip === "function") {
+    window.updateBillChip(totalActive);
+  }
 }
 
 function renderDashboardLoading() {
@@ -118,17 +127,60 @@ function renderDashboardLoading() {
   setEmptyMessage(dashboardEls.settlementSuggestionList, "Loading settlement...");
 }
 
-async function loadDashboard() {
-  try {
+// ------------------------------------------------------------
+// LOAD DASHBOARD
+// - Paints the cached copy instantly (if any), then refreshes.
+// - Summary and Clear History load IN PARALLEL (was one-by-one).
+// - deferHistory: on first page load, Clear History (only needed
+//   for the "Last Cleared" text) waits a moment so the important
+//   calls get the server first.
+// ------------------------------------------------------------
+let dashboardLastFetch = 0;
+
+async function loadDashboard(options) {
+  options = options || {};
+
+  const state = { summary: null, history: null };
+
+  function paint() {
+    if (state.summary) {
+      renderDashboard(state.summary, state.history);
+    }
+  }
+
+  const hasCachedSummary = api.peek("getSummary") !== undefined;
+
+  if (!hasCachedSummary) {
     renderDashboardLoading();
-    setButtonLoading(dashboardEls.refreshBtn, true, "Refreshing...");
+  }
 
-    const summary = await api.getSummary();
-    const clearHistory = await api.getClearHistory();
+  setButtonLoading(dashboardEls.refreshBtn, true, "Refreshing...");
+  dashboardLastFetch = Date.now();
 
-    renderDashboard(summary, clearHistory);
-  } catch (error) {
-    console.error("Dashboard load failed:", error);
+  const summaryPromise = api.swr("getSummary", {}, function (data) {
+    state.summary = data;
+    paint();
+  });
+
+  const startHistory = function () {
+    return api.swr("getClearHistory", {}, function (data) {
+      state.history = Array.isArray(data) ? data : [];
+      paint();
+    });
+  };
+
+  const historyPromise = options.deferHistory
+    ? new Promise(function (resolve) {
+        setTimeout(function () {
+          startHistory().then(resolve, resolve);
+        }, 1500);
+      })
+    : startHistory();
+
+  const results = await Promise.allSettled([summaryPromise, historyPromise]);
+
+  if (results[0].status === "rejected" && !state.summary) {
+    console.error("Dashboard load failed:", results[0].reason);
 
     if (dashboardEls.currentActiveBill) {
       dashboardEls.currentActiveBill.textContent = formatMoney(0);
@@ -140,17 +192,29 @@ async function loadDashboard() {
 
     setEmptyMessage(dashboardEls.personWisePaidList, "Dashboard data could not be loaded.");
     setEmptyMessage(dashboardEls.settlementSuggestionList, "Check API URL or internet.");
-  } finally {
-    setButtonLoading(dashboardEls.refreshBtn, false);
   }
+
+  setButtonLoading(dashboardEls.refreshBtn, false);
 }
 
 function initDashboard() {
   if (dashboardEls.refreshBtn) {
-    dashboardEls.refreshBtn.addEventListener("click", loadDashboard);
+    dashboardEls.refreshBtn.addEventListener("click", function () {
+      loadDashboard();
+    });
   }
 
-  loadDashboard();
+  // Needed in the background for the "current bill" chip on the Add screen.
+  loadDashboard({ deferHistory: true });
+
+  // When the Dashboard tab opens, refresh if data is older than 20 seconds.
+  document.addEventListener("ew:tab", function (event) {
+    if (event.detail.id !== "dashboard") return;
+
+    if (Date.now() - dashboardLastFetch > 20000) {
+      loadDashboard();
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", initDashboard);

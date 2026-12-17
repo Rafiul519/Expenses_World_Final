@@ -24,12 +24,23 @@ function hideElement(element) {
   element.classList.add("hidden");
 }
 
+// ------------------------------------------------------------
+// TOAST  (timers are cleared so quick messages don't overlap)
+// ------------------------------------------------------------
+let toastShowTimer = null;
+let toastHideTimer = null;
+let toastRemoveTimer = null;
+
 function showToast(message, type = "default") {
   const toast = document.getElementById("toast");
   if (!toast) {
     alert(message);
     return;
   }
+
+  clearTimeout(toastShowTimer);
+  clearTimeout(toastHideTimer);
+  clearTimeout(toastRemoveTimer);
 
   toast.textContent = message;
   toast.classList.remove("hidden");
@@ -39,12 +50,12 @@ function showToast(message, type = "default") {
   else if (type === "warning") toast.style.backgroundColor = "#F2542D";
   else toast.style.backgroundColor = "#1E2A26";
 
-  setTimeout(() => toast.classList.add("show"), 10);
+  toastShowTimer = setTimeout(() => toast.classList.add("show"), 10);
 
-  setTimeout(() => {
+  toastHideTimer = setTimeout(() => {
     toast.classList.remove("show");
-    setTimeout(() => toast.classList.add("hidden"), 300);
-  }, 3000);
+    toastRemoveTimer = setTimeout(() => toast.classList.add("hidden"), 300);
+  }, 3200);
 }
 
 function formatMoney(value) {
@@ -84,7 +95,9 @@ function safeNumber(value) {
   return Number.isNaN(number) || !Number.isFinite(number) ? 0 : number;
 }
 
-function animateMoneyCount(selectorOrElement, finalValue, duration = 500) {
+// Counts from the PREVIOUSLY shown number (not from 0), so cached ->
+// fresh updates don't replay the whole animation.
+function animateMoneyCount(selectorOrElement, finalValue, duration = 400) {
   const element =
     typeof selectorOrElement === "string"
       ? document.querySelector(selectorOrElement)
@@ -93,11 +106,19 @@ function animateMoneyCount(selectorOrElement, finalValue, duration = 500) {
   if (!element) return;
 
   const target = safeNumber(finalValue);
+  const from = safeNumber(element.dataset.value || 0);
+  element.dataset.value = String(target);
+
+  if (from === target) {
+    element.textContent = formatMoney(target);
+    return;
+  }
+
   const startTime = performance.now();
 
   function update(now) {
     const progress = Math.min((now - startTime) / duration, 1);
-    const currentValue = Math.round(target * progress);
+    const currentValue = Math.round(from + (target - from) * progress);
 
     element.textContent = formatMoney(currentValue);
 
@@ -155,54 +176,110 @@ function setButtonLoading(button, isLoading, loadingText = "Please wait...") {
   }
 }
 
+// ============================================================
+// SCROLL-TO-TOP BUTTON
+// ============================================================
 function initScrollTopButton() {
   const scrollBtn = document.getElementById("scrollTopBtn");
   if (!scrollBtn) return;
 
-  window.addEventListener("scroll", () => {
-    if (window.scrollY > 350) {
-      scrollBtn.classList.remove("hidden");
-      scrollBtn.classList.add("show");
-    } else {
-      scrollBtn.classList.remove("show");
+  let ticking = false;
 
-      setTimeout(() => {
-        if (window.scrollY <= 350) {
-          scrollBtn.classList.add("hidden");
-        }
-      }, 300);
-    }
-  });
+  window.addEventListener("scroll", () => {
+    if (ticking) return;
+    ticking = true;
+
+    requestAnimationFrame(() => {
+      ticking = false;
+
+      if (window.scrollY > 350) {
+        scrollBtn.classList.remove("hidden");
+        scrollBtn.classList.add("show");
+      } else {
+        scrollBtn.classList.remove("show");
+        scrollBtn.classList.add("hidden");
+      }
+    });
+  }, { passive: true });
 
   scrollBtn.addEventListener("click", () => {
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth"
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  initScrollTopButton();
-});
+document.addEventListener("DOMContentLoaded", initScrollTopButton);
+
+// ============================================================
+// CALCULATOR
+// ------------------------------------------------------------
+// "Use" button sends the result into whichever Amount field
+// was focused last (add.js provides window.useCalculatorValue).
+// ============================================================
+function evaluateCalcExpression(expression) {
+  const cleaned = String(expression || "")
+    .replace(/(\d+(?:\.\d+)?)%/g, "($1/100)")
+    .replace(/\s+/g, "");
+
+  if (!cleaned) return "0";
+
+  // Only digits, operators, dots and brackets are allowed.
+  if (!/^[0-9+\-*/().]+$/.test(cleaned)) {
+    throw new Error("Invalid expression");
+  }
+
+  const result = Function('"use strict"; return (' + cleaned + ")")();
+
+  if (typeof result !== "number" || !Number.isFinite(result)) {
+    throw new Error("Invalid result");
+  }
+
+  return String(Math.round(result * 100) / 100);
+}
+
 function initCalculator() {
   const fab = document.getElementById("calculatorFab");
   const modal = document.getElementById("calculatorModal");
   const closeBtn = document.getElementById("calculatorCloseBtn");
   const display = document.getElementById("calculatorDisplay");
+  const useBtn = document.getElementById("calculatorUseBtn");
   const buttons = document.querySelectorAll("[data-calc]");
 
   if (!fab || !modal || !display) return;
 
   let expression = "";
+  let justEvaluated = false;
+
+  function closeCalc() {
+    modal.classList.add("hidden");
+  }
 
   fab.addEventListener("click", () => {
     modal.classList.remove("hidden");
   });
 
-  closeBtn.addEventListener("click", () => {
-  modal.classList.add("hidden");
-});
+  document.getElementById("calcBarBtn")?.addEventListener("click", () => {
+    modal.classList.remove("hidden");
+  });
+
+  closeBtn.addEventListener("click", closeCalc);
+
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) closeCalc();
+  });
+
+  function evaluateNow() {
+    try {
+      expression = evaluateCalcExpression(expression);
+      display.value = expression;
+      justEvaluated = true;
+      return true;
+    } catch {
+      display.value = "Error";
+      expression = "";
+      justEvaluated = false;
+      return false;
+    }
+  }
 
   buttons.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -210,6 +287,7 @@ function initCalculator() {
 
       if (value === "C") {
         expression = "";
+        justEvaluated = false;
         display.value = "0";
         return;
       }
@@ -221,77 +299,101 @@ function initCalculator() {
       }
 
       if (value === "=") {
-        try {
-          expression = String(Function("return " + expression)());
-          display.value = expression;
-        } catch {
-          display.value = "Error";
-          expression = "";
-        }
+        evaluateNow();
         return;
       }
+
+      const isOperator = ["+", "-", "*", "/", "%"].includes(value);
+
+      // Typing a number after "=" starts a fresh calculation.
+      if (justEvaluated && !isOperator) {
+        expression = "";
+      }
+      justEvaluated = false;
 
       expression += value;
       display.value = expression;
     });
   });
+
+  useBtn?.addEventListener("click", () => {
+    if (!expression) {
+      showToast("Pehle kuch calculate karo.", "warning");
+      return;
+    }
+
+    if (!evaluateNow()) return;
+
+    const sent =
+      typeof window.useCalculatorValue === "function" &&
+      window.useCalculatorValue(expression);
+
+    if (sent) {
+      closeCalc();
+      expression = "";
+      justEvaluated = false;
+      display.value = "0";
+    } else {
+      showToast("Pehle kisi Amount box par tap karo.", "warning");
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", initCalculator);
 
+// ============================================================
+// TABS  (one screen at a time — instant, no long scrolling)
+// ------------------------------------------------------------
+// Fires a "ew:tab" event whenever a tab opens, so each section
+// can lazy-load its own data the first time it is visited.
+// ============================================================
+const EW_DEFAULT_TAB = "addExpense";
 
 function initQuickTabs() {
-  const HEADER_OFFSET = 78; // tab/header height adjust
   const tabs = document.querySelectorAll(".quick-tabs button");
-  const sections = document.querySelectorAll("main section");
+  const sections = document.querySelectorAll("main > section");
+  const validIds = Array.from(sections).map((s) => s.id);
 
-  function setActiveTab(sectionId) {
-    tabs.forEach(function (tab) {
-      tab.classList.remove("active");
+  function showTab(id, updateHash) {
+    if (!validIds.includes(id)) id = EW_DEFAULT_TAB;
 
-      if (tab.dataset.target === sectionId) {
-        tab.classList.add("active");
+    sections.forEach((section) => {
+      section.classList.toggle("active", section.id === id);
+    });
+
+    tabs.forEach((tab) => {
+      tab.classList.toggle("active", tab.dataset.target === id);
+    });
+
+    // CSS uses this (e.g. calculator button moves into the Add bar)
+    document.body.dataset.tab = id;
+
+    if (updateHash) {
+      try {
+        history.replaceState(null, "", "#" + id);
+      } catch (e) {
+        // ignore
       }
-    });
-  }
-
-  tabs.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const targetId = btn.dataset.target;
-      const section = document.getElementById(targetId);
-
-      if (!section) return;
-
-      setActiveTab(targetId);
-
-      const y = section.offsetTop - HEADER_OFFSET;
-
-      window.scrollTo({
-        top: y,
-        behavior: "smooth"
-      });
-    });
-  });
-
-  window.addEventListener("scroll", function () {
-    let currentSection = "";
-
-    sections.forEach(function (section) {
-      const sectionTop = section.offsetTop - HEADER_OFFSET - 20;
-
-      if (window.scrollY >= sectionTop) {
-        currentSection = section.id;
-      }
-    });
-
-    if (currentSection) {
-      setActiveTab(currentSection);
     }
+
+    window.scrollTo({ top: 0 });
+
+    document.dispatchEvent(new CustomEvent("ew:tab", { detail: { id } }));
+  }
+
+  tabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      showTab(btn.dataset.target, true);
+    });
   });
 
-  if (tabs.length > 0) {
-    tabs[0].classList.add("active");
-  }
+  window.ewShowTab = (id) => showTab(id, true);
+
+  const startId = (location.hash || "").replace("#", "") || EW_DEFAULT_TAB;
+  document.body.dataset.tab = EW_DEFAULT_TAB; // correct before JS finishes
+
+  // Run after every other file has registered its own listeners.
+  setTimeout(() => showTab(startId, false), 0);
 }
 
 document.addEventListener("DOMContentLoaded", initQuickTabs);

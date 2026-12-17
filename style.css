@@ -116,6 +116,7 @@ input, select {
 }
 
 .app-title {
+  color: white; /* was dark on the green header */
   font-size: 28px;
   letter-spacing: 0.5px;
 }
@@ -133,7 +134,15 @@ main {
 }
 
 .section {
+  display: none; /* only the open tab is shown (see config.js) */
   margin-bottom: 36px;
+}
+
+.section.active {
+  display: block;
+  /* NOTE: no "forwards" fill, so no leftover transform
+     (a transform would trap position:fixed popups inside the section) */
+  animation: fadeUp 0.25s ease-out;
 }
 
 .section-title {
@@ -332,27 +341,155 @@ select:focus {
 
 
 /* ============================================================
-   7. ADD EXPENSE — ITEM ROWS
-   Each item row is its own little card with a remove button.
+   7. ADD EXPENSE  (v2 — compact rows, quick add, sticky bar)
    ============================================================ */
+
+/* --- top line: title + current bill chip --- */
+.add-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.add-top .section-title {
+  margin-bottom: 0;
+}
+
+.bill-chip {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: white;
+  white-space: nowrap;
+}
+.bill-chip:empty {
+  display: none;
+}
+.bill-chip.bump {
+  animation: chipBump 0.6s ease-out;
+}
+@keyframes chipBump {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.18); background: var(--color-accent); }
+  100% { transform: scale(1); }
+}
+
+/* --- Date + Paid By on one line --- */
+.ctx-card {
+  padding: 12px 16px;
+}
+.ctx-line {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  padding: 2px 0;
+}
+.ctx-edit {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+.ctx-fields {
+  margin-top: 6px;
+}
+
+/* --- Quick add box --- */
+.quick-card label {
+  margin-top: 0;
+  font-weight: 600;
+}
+.quick-row {
+  display: flex;
+  gap: 8px;
+}
+.quick-row input {
+  flex: 1;
+  min-width: 0;
+}
+.section .quick-row .btn {
+  width: auto;
+  margin-bottom: 0;
+  flex: 0 0 auto;
+  padding: 10px 16px;
+}
+.quick-hint {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-top: 8px;
+}
+
+/* --- Frequent item chips --- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.chips:empty {
+  display: none;
+}
+.chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font-size: 13px;
+  font-weight: 600;
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+.chip:active {
+  transform: scale(0.93);
+  background-color: #cfeee3;
+}
+
+/* --- One compact item row --- */
 .item-row {
   position: relative;
   border: 1px dashed var(--color-border);
-  /* New rows slide + fade in when "+ Add Another Item" is pressed */
-  animation: rowIn 0.3s ease-out;
+  padding: 12px;
+  margin-bottom: 10px;
+  /* New rows slide + fade in */
+  animation: rowIn 0.25s ease-out;
 }
 
 @keyframes rowIn {
-  from { opacity: 0; transform: translateY(-10px); }
+  from { opacity: 0; transform: translateY(-8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
+.item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.item-main .item-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.item-main .item-amount-input {
+  flex: 0 0 96px;
+  width: 96px;
+  text-align: right;
+  font-weight: 600;
+}
+
 .remove-row-btn {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 28px;
-  height: 28px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background-color: var(--color-accent-light);
   color: var(--color-accent);
@@ -361,6 +498,148 @@ select:focus {
 }
 .remove-row-btn:active {
   transform: scale(0.9) rotate(90deg);
+}
+
+.item-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.item-sub select {
+  width: auto;
+  max-width: 55%;
+  padding: 6px 10px;
+  font-size: 14px;
+  border-radius: 999px;
+  background-color: var(--color-primary-light);
+  border-color: transparent;
+  color: var(--color-primary-dark);
+  font-weight: 600;
+}
+.auto-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-primary-dark);
+  background-color: var(--color-primary-light);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.more-toggle {
+  margin-left: auto;
+  background: none;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 2px;
+}
+.item-more {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.add-item-btn {
+  border: 1px dashed var(--color-primary);
+  background: transparent !important;
+}
+
+/* --- Sticky bottom bar: live total + Save --- */
+#addExpense {
+  padding-bottom: 96px; /* room so the bar never hides the last row */
+}
+
+.add-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
+  max-width: 576px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 18px;
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  box-shadow: 0 8px 28px rgba(31, 138, 112, 0.28);
+  z-index: 80; /* below modals (100) and toast (200) */
+}
+.add-bar-info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.add-bar-total {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+}
+.add-bar-count {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.section .add-bar .btn {
+  width: auto;
+  margin: 0;
+  padding: 12px 28px;
+  font-size: 16px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Calculator button inside the sticky bar */
+.add-bar-info {
+  margin-right: auto;
+}
+.calc-bar-btn {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background-color: var(--color-primary-light);
+  font-size: 22px;
+  transition: transform var(--transition-fast);
+}
+.calc-bar-btn:active {
+  transform: scale(0.92);
+}
+
+/* On the Add screen the calculator lives in the bar, so hide the floating one.
+   On other screens there is no bar, so the floating buttons sit lower. */
+body[data-tab="addExpense"] .calculator-fab {
+  display: none;
+}
+body:not([data-tab="addExpense"]) .calculator-fab,
+body:not([data-tab="addExpense"]) .scroll-top-btn {
+  bottom: 24px;
+}
+
+/* keep the footer text clear of the sticky bar on the Add screen */
+body[data-tab="addExpense"] .app-footer {
+  padding-bottom: 90px;
+}
+
+/* "Remember on this device" in the password popup */
+.remember-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.remember-row input {
+  width: auto;
+  accent-color: var(--color-primary);
 }
 
 
@@ -631,23 +910,13 @@ select:focus {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.fade-in-section {
-  /* "both" = stay invisible during the delay, then stay visible
-     forever once the animation finishes */
-  animation: fadeUp 0.6s ease-out both;
-}
+/* (Section entrance animation now lives on .section.active above.) */
 
-/* Stagger each section slightly so they don't all move at once */
-.section:nth-of-type(1) { animation-delay: 0s;    }
-.section:nth-of-type(2) { animation-delay: 0.08s; }
-.section:nth-of-type(3) { animation-delay: 0.16s; }
-.section:nth-of-type(4) { animation-delay: 0.24s; }
-.section:nth-of-type(5) { animation-delay: 0.32s; }
 /* Calculation*/
 .calculator-fab {
   position: fixed;
   left: 18px;
-  bottom: 24px;
+  bottom: 92px; /* sits above the sticky Add bar */
   width: 50px;
   height: 50px;
   border-radius: 20px;
@@ -779,6 +1048,22 @@ select:focus {
   background: linear-gradient(135deg, #F2542D, #FF8A4C);
 }
 
+.calculator-use {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1F8A70, #37C7A1);
+  color: white;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 10px 22px rgba(31, 138, 112, 0.35);
+}
+.calculator-use:active {
+  transform: scale(0.96);
+}
+
 .calc-equal {
   grid-column: span 2;
   background: linear-gradient(135deg, #1F8A70, #37C7A1) !important;
@@ -811,7 +1096,8 @@ select:focus {
 
 .quick-tabs button {
   flex: 0 0 auto;
-  padding: 9px 14px;
+  white-space: nowrap;
+  padding: 10px 16px;
   border-radius: 999px;
   background: #ffffff;
   color: #1F8A70;
@@ -848,7 +1134,7 @@ select:focus {
    ============================================================ */
 .scroll-top-btn {
   position: fixed;
-  bottom: 20px;
+  bottom: 92px;
   right: 20px;
   width: 44px;
   height: 44px;

@@ -22,36 +22,63 @@ const historyEls = {
 let historyCategories = [];
 let historyRoommates = [];
 
-async function initHistory() {
+let historyLoadedOnce = false;
+let historyDirty = false;
+
+function markHistoryDirty() {
+  historyDirty = true;
+}
+
+function initHistory() {
   if (!historyEls.historyList) {
     return;
   }
 
-  await loadHistoryMeta();
- // await loadHistory();
-
+  // Buttons work immediately (they used to wait for dropdown data).
   historyEls.applyFiltersBtn.addEventListener("click", function () {
     loadHistory();
   });
 
   historyEls.editCancelBtn.addEventListener("click", closeEditModal);
   historyEls.editSaveBtn.addEventListener("click", saveEditedExpense);
+
+  // The list loads only when the History tab is opened.
+  document.addEventListener("ew:tab", function (event) {
+    if (event.detail.id !== "history") return;
+
+    if (!historyLoadedOnce || historyDirty) {
+      loadHistory();
+    }
+  });
+
+  loadHistoryMeta();
 }
 
-async function loadHistoryMeta() {
-  try {
-    historyCategories = await api.getCategories();
-    historyRoommates = await api.getRoommates();
-  } catch (err) {
-    historyCategories = [];
-    historyRoommates = [{ Name: "Rafiul" }, { Name: "Chetry" }];
-  }
+function loadHistoryMeta() {
+  // Categories and Roommates load in PARALLEL and are cached.
+  const defaults = [{ Name: "Rafiul" }, { Name: "Chetry" }];
 
-  fillCategoryFilter();
-  fillEditDropdowns();
+  const categoriesPromise = api.swr("getCategories", {}, function (data) {
+    historyCategories = Array.isArray(data) ? data : [];
+    fillCategoryFilter();
+    fillEditDropdowns();
+  }).catch(function () {
+    historyCategories = [];
+  });
+
+  const roommatesPromise = api.swr("getRoommates", {}, function (data) {
+    historyRoommates = Array.isArray(data) ? data : [];
+    fillEditDropdowns();
+  }).catch(function () {
+    historyRoommates = defaults;
+    fillEditDropdowns();
+  });
+
+  return Promise.all([categoriesPromise, roommatesPromise]);
 }
 
 function fillCategoryFilter() {
+  const previousValue = historyEls.filterCategory.value;
   historyEls.filterCategory.innerHTML = '<option value="">All Categories</option>';
 
   historyCategories.forEach(function (cat) {
@@ -63,9 +90,14 @@ function fillCategoryFilter() {
     opt.textContent = name;
     historyEls.filterCategory.appendChild(opt);
   });
+
+  historyEls.filterCategory.value = previousValue || "";
 }
 
 function fillEditDropdowns() {
+  const prevPaidBy = historyEls.editPaidBy.value;
+  const prevCategory = historyEls.editCategory.value;
+
   historyEls.editPaidBy.innerHTML = "";
   historyRoommates.forEach(function (p) {
     const name = p.Name || p.UserID;
@@ -87,6 +119,9 @@ function fillEditDropdowns() {
     opt.textContent = name;
     historyEls.editCategory.appendChild(opt);
   });
+
+  if (prevPaidBy) historyEls.editPaidBy.value = prevPaidBy;
+  if (prevCategory) historyEls.editCategory.value = prevCategory;
 }
 
 function getFilters() {
@@ -99,14 +134,22 @@ function getFilters() {
 }
 
 async function loadHistory() {
-  try {
-    historyEls.historyList.innerHTML = '<p class="empty-message">Loading history...</p>';
+  const filters = getFilters();
+  const hasCache = api.peek("getExpenses", filters) !== undefined;
 
-    const filters = getFilters();
-    const expenses = await api.getExpenses(filters);
-    renderHistory(expenses);
+  historyDirty = false;
+  historyLoadedOnce = true;
+
+  if (!hasCache) {
+    historyEls.historyList.innerHTML = '<p class="empty-message">Loading history...</p>';
+  }
+
+  try {
+    await api.swr("getExpenses", filters, function (expenses) {
+      renderHistory(expenses);
+    });
   } catch (err) {
-    alert("History error: " + err.message);
+    // api.js already showed an error toast.
     historyEls.historyList.innerHTML = '<p class="empty-message">Could not load history.</p>';
   }
 }
@@ -174,7 +217,7 @@ function createExpenseCard(expense) {
   });
 
   deleteBtn.addEventListener("click", function () {
-    deleteExpense(id);
+    deleteExpense(id, card);
   });
 
   return card;
@@ -208,9 +251,18 @@ function dateToInput(value) {
   return y + "-" + m + "-" + day;
 }
 
+function afterExpenseChange() {
+  api.invalidate(["getSummary", "getExpenses", "getAnalysis"]);
+
+  if (typeof markAnalysisDirty === "function") markAnalysisDirty();
+  if (typeof loadDashboard === "function") loadDashboard();
+}
+
 async function saveEditedExpense() {
   try {
     const password = await requirePassword();
+
+    setButtonLoading(historyEls.editSaveBtn, true, "Saving...");
 
     await api.editExpense({
       password: password,
@@ -226,18 +278,32 @@ async function saveEditedExpense() {
 
     closeEditModal();
     showToast("Expense updated.", "success");
+
+    api.invalidate(["getExpenses"]);
     loadHistory();
-    if (typeof loadDashboard === "function") loadDashboard();
+    afterExpenseChange();
   } catch (err) {
-    alert("Edit error: " + err.message);
+    console.error("Edit failed:", err);
+  } finally {
+    setButtonLoading(historyEls.editSaveBtn, false);
   }
 }
 
-async function deleteExpense(id) {
+async function deleteExpense(id, card) {
   if (!confirm("Delete this expense?")) return;
 
   try {
     const password = await requirePassword();
+
+    // Optimistic: card disappears right away, no waiting for the server.
+    if (card) {
+      card.style.transition = "opacity 0.2s, transform 0.2s";
+      card.style.opacity = "0";
+      card.style.transform = "translateX(24px)";
+      setTimeout(function () {
+        card.style.display = "none";
+      }, 200);
+    }
 
     await api.deleteExpense({
       password: password,
@@ -245,10 +311,18 @@ async function deleteExpense(id) {
     });
 
     showToast("Expense deleted.", "success");
-    loadHistory();
-    if (typeof loadDashboard === "function") loadDashboard();
+
+    api.invalidate(["getExpenses"]);
+    afterExpenseChange();
   } catch (err) {
-    alert("Delete error: " + err.message);
+    console.error("Delete failed:", err);
+
+    // Put the card back if the delete did not go through.
+    if (card) {
+      card.style.display = "";
+      card.style.opacity = "1";
+      card.style.transform = "";
+    }
   }
 }
 

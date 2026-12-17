@@ -77,11 +77,21 @@ hideElement(passwordError);
 // Much safer than localStorage.
 // ============================================================
 
-function saveSessionPassword(password) {
-sessionStorage.setItem(
-APP_CONFIG.PASSWORD_KEY,
-password
-);
+function saveSessionPassword(password, remember) {
+// "Remember on this device" keeps it in localStorage so the
+// household password is not asked again after closing the tab.
+// Otherwise it only lives until the tab is closed.
+try {
+if (remember) {
+localStorage.setItem(APP_CONFIG.PASSWORD_KEY, password);
+sessionStorage.removeItem(APP_CONFIG.PASSWORD_KEY);
+} else {
+sessionStorage.setItem(APP_CONFIG.PASSWORD_KEY, password);
+localStorage.removeItem(APP_CONFIG.PASSWORD_KEY);
+}
+} catch (e) {
+// storage blocked: password just won't be remembered
+}
 }
 
 // ============================================================
@@ -89,9 +99,14 @@ password
 // ============================================================
 
 function getSessionPassword() {
-return sessionStorage.getItem(
-APP_CONFIG.PASSWORD_KEY
+try {
+return (
+sessionStorage.getItem(APP_CONFIG.PASSWORD_KEY) ||
+localStorage.getItem(APP_CONFIG.PASSWORD_KEY)
 );
+} catch (e) {
+return null;
+}
 }
 
 // ============================================================
@@ -99,9 +114,12 @@ APP_CONFIG.PASSWORD_KEY
 // ============================================================
 
 function clearSessionPassword() {
-sessionStorage.removeItem(
-APP_CONFIG.PASSWORD_KEY
-);
+try {
+sessionStorage.removeItem(APP_CONFIG.PASSWORD_KEY);
+localStorage.removeItem(APP_CONFIG.PASSWORD_KEY);
+} catch (e) {
+// ignore
+}
 }
 
 // ============================================================
@@ -198,7 +216,8 @@ return;
 
 }
 
-saveSessionPassword(password);
+const rememberBox = document.getElementById("rememberDevice");
+saveSessionPassword(password, rememberBox ? rememberBox.checked : false);
 
 closePasswordModal();
 

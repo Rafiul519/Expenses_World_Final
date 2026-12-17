@@ -56,19 +56,25 @@ let clearHistoryCache = [];
 // }
 // ============================================================
 
+let settleLastFetch = 0;
+
 async function loadSettlePreview() {
 try {
 
-setEmptyMessage(
-  settleEls.settlePreview,
-  "Loading settlement summary..."
-);
+settleLastFetch = Date.now();
 
-const summary = await api.getSummary();
+if (api.peek("getSummary") === undefined) {
+  setEmptyMessage(
+    settleEls.settlePreview,
+    "Loading settlement summary..."
+  );
+}
 
-currentSettlementSummary = summary;
-
-renderSettlementPreview(summary);
+// Same request as the Dashboard uses -> no extra network call.
+await api.swr("getSummary", {}, (summary) => {
+  currentSettlementSummary = summary;
+  renderSettlementPreview(summary);
+});
 
 } catch (error) {
 
@@ -287,6 +293,16 @@ await api.clearPayment({
 
 closeClearModal();
 
+api.invalidate([
+  "getSummary",
+  "getClearHistory",
+  "getExpenses",
+  "getAnalysis"
+]);
+
+if (typeof markHistoryDirty === "function") markHistoryDirty();
+if (typeof markAnalysisDirty === "function") markAnalysisDirty();
+
 showToast(
   "Payment cleared successfully.",
   "success"
@@ -295,10 +311,6 @@ showToast(
 // Refresh everything
 if (typeof loadDashboard === "function") {
   loadDashboard();
-}
-
-if (typeof loadHistory === "function") {
-  loadHistory();
 }
 
 loadSettlePreview();
@@ -329,17 +341,10 @@ async function loadClearHistory() {
 
 try {
 
-const history =
-  await api.getClearHistory();
-
-clearHistoryCache =
-  Array.isArray(history)
-    ? history
-    : [];
-
-renderClearHistory(
-  clearHistoryCache
-);
+await api.swr("getClearHistory", {}, (history) => {
+  clearHistoryCache = Array.isArray(history) ? history : [];
+  renderClearHistory(clearHistoryCache);
+});
 
 } catch (error) {
 
@@ -473,7 +478,7 @@ settleEls.clearConfirmModal
 // 12. INIT
 // ============================================================
 
-async function initSettle() {
+function initSettle() {
 
 if (!settleEls.settlePreview) {
 return;
@@ -481,9 +486,17 @@ return;
 
 initSettleEvents();
 
-await loadSettlePreview();
+// Load when the Settle tab is opened (data is usually already
+// cached/in-flight from the Dashboard, so this is instant).
+document.addEventListener("ew:tab", (event) => {
+  if (event.detail.id !== "settle") return;
 
-await loadClearHistory();
+  if (Date.now() - settleLastFetch > 20000) {
+    loadSettlePreview();
+    loadClearHistory();
+  }
+});
+
 }
 
 // ============================================================

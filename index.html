@@ -9,6 +9,10 @@
        "Fredoka" = rounded, friendly font for headings & big numbers
        "Inter"   = clean font for normal text and data -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Apps Script answers from these two hosts: warm the connection early -->
+  <link rel="preconnect" href="https://script.google.com" />
+  <link rel="preconnect" href="https://script.googleusercontent.com" />
   <link
     href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap"
     rel="stylesheet"
@@ -54,6 +58,11 @@
         autocomplete="current-password"
       />
 
+      <label class="remember-row">
+        <input type="checkbox" id="rememberDevice" checked />
+        Is device par yaad rakho
+      </label>
+
       <!-- Shown only if the password is wrong -->
       <p id="passwordError" class="error-text hidden">
         Incorrect password. Please try again.
@@ -76,24 +85,21 @@
        Order: Dashboard → Add Expense → Settle → History → Analysis
   ==================================================== -->
   <main>
-      <!-- ====================================================
-       Dashbot botton 
-       All 5 sections, stacked top to bottom.
-       Order: Dashboard → Add Expense → Settle → History → Analysis
-  ==================================================== -->
-<nav class="quick-tabs">
-  <button data-target="dashboard">📊 Dashboard</button>
-  <button data-target="addExpense">➕ Add</button>
-  <button data-target="settle">🤝 Settle</button>
-  <button data-target="history">📜 History</button>
-  <button data-target="analysis">📈 Analysis</button>
-</nav>
+  <!-- Tabs: one screen at a time. "Add" opens first. -->
+  <nav class="quick-tabs">
+    <button data-target="addExpense" class="active">➕ Add</button>
+    <button data-target="dashboard">📊 Dashboard</button>
+    <button data-target="settle">🤝 Settle</button>
+    <button data-target="history">📜 History</button>
+    <button data-target="analysis">📈 Analysis</button>
+  </nav>
+
     <!-- ================================================
          SECTION 1: DASHBOARD
          Shows the current bill, balances, and averages.
          dashboard.js fills in all the empty values below.
     ================================================ -->
-    <section id="dashboard" class="section fade-in-section">
+    <section id="dashboard" class="section">
       <h2 class="section-title">📊 Dashboard</h2>
 
       <!-- Big highlight card: Current Active Bill -->
@@ -151,97 +157,147 @@
     </section>
 
     <!-- ================================================
-         SECTION 2: ADD EXPENSE
-         Date + Paid By are set ONCE and shared by all
-         item rows below. add.js handles all the logic.
+         SECTION 2: ADD EXPENSE  (v2)
+         - Quick add line (type "mash 250, anda 60 x 12")
+         - Compact item rows
+         - Frequent-item chips
+         - Sticky bottom bar: live total + Save
+         add.js handles all the logic.
     ================================================ -->
-    <section id="addExpense" class="section fade-in-section">
-      <h2 class="section-title">🛒 Add Expense</h2>
+    <section id="addExpense" class="section active">
+      <div class="add-top">
+        <h2 class="section-title">🛒 Add Expense</h2>
+        <span id="billChip" class="bill-chip" title="Current active bill"></span>
+      </div>
 
-      <!-- Shared fields for this batch of items -->
-      <div class="card">
-        <label for="expenseDate">Date</label>
-        <input type="date" id="expenseDate" />
+      <!-- Date + Paid By collapsed into ONE line. Tap to change. -->
+      <div class="card ctx-card">
+        <button type="button" id="ctxToggle" class="ctx-line">
+          <span id="ctxSummary">📅 Aaj · 👤 …</span>
+          <span class="ctx-edit">✏️ Change</span>
+        </button>
 
-        <label for="paidBySelect">Paid By</label>
-        <!-- Options are loaded from the Roommates sheet by add.js -->
-        <select id="paidBySelect"></select>
+        <div id="ctxFields" class="ctx-fields hidden">
+          <label for="expenseDate">Date</label>
+          <input type="date" id="expenseDate" />
+
+          <label for="paidBySelect">Paid By</label>
+          <!-- Options are loaded from the Roommates sheet by add.js -->
+          <select id="paidBySelect"></select>
+        </div>
+      </div>
+
+      <!-- Quick add: one box, many items -->
+      <div class="card quick-card">
+        <label for="quickAddInput">⚡ Quick add</label>
+        <div class="quick-row">
+          <input
+            type="text"
+            id="quickAddInput"
+            placeholder="mash 250, anda 60 x 12"
+            autocomplete="off"
+            autocapitalize="none"
+            enterkeyhint="done"
+          />
+          <button id="quickAddBtn" class="btn btn-primary" type="button">↵ Add</button>
+        </div>
+        <p class="quick-hint">
+          <b>naam amount</b> likho · qty ke liye <b>x 12</b> · kai items ek saath: <b>comma</b> se
+        </p>
+        <!-- Frequently bought items. One tap, then type the amount. -->
+        <div id="frequentChips" class="chips"></div>
       </div>
 
       <!-- Item rows get added here by add.js (cloned from the template below) -->
       <div id="itemRowsContainer"></div>
 
       <!-- ============================================
-           TEMPLATE for ONE item row.
-           This is NOT shown on the page directly.
-           add.js clones it every time "+ Add Another Item" is pressed.
+           TEMPLATE for ONE item row (compact).
+           add.js clones it for every new item.
       ============================================ -->
       <template id="itemRowTemplate">
         <div class="item-row card">
-          <button type="button" class="remove-row-btn" title="Remove this item">
-            ✕
-          </button>
+          <div class="item-main">
+            <input
+              type="text"
+              class="item-name-input"
+              list="itemNameSuggestions"
+              placeholder="Item (e.g. mash)"
+              aria-label="Item name"
+              autocomplete="off"
+              enterkeyhint="next"
+            />
+            <input
+              type="number"
+              class="item-amount-input"
+              inputmode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="₹"
+              aria-label="Amount"
+              enterkeyhint="next"
+            />
+            <button type="button" class="remove-row-btn" title="Remove this item" aria-label="Remove item">
+              ✕
+            </button>
+          </div>
 
-          <label>Item Name</label>
-          <input
-            type="text"
-            class="item-name-input"
-            list="itemNameSuggestions"
-            placeholder="e.g. Fish"
-          />
+          <div class="item-sub">
+            <select class="item-category-select" aria-label="Category"></select>
+            <span class="auto-tag hidden">✨ auto</span>
+            <button type="button" class="more-toggle">+ Qty / Note</button>
+          </div>
 
-          <label>Amount</label>
-          <input
-            type="number"
-            class="item-amount-input"
-            min="0"
-            step="0.01"
-            placeholder="0.00"
-          />
-
-          <label>Category</label>
-          <!-- Filled with options from the Categories sheet by add.js -->
-          <select class="item-category-select"></select>
-
-          <label>Quantity (optional)</label>
-          <input
-            type="number"
-            class="item-quantity-input"
-            min="0"
-            step="0.01"
-            placeholder="optional"
-          />
-
-          <label>Note (optional)</label>
-          <input type="text" class="item-note-input" placeholder="optional" />
+          <div class="item-more hidden">
+            <input
+              type="number"
+              class="item-quantity-input"
+              inputmode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="Qty (optional)"
+              aria-label="Quantity"
+            />
+            <input
+              type="text"
+              class="item-note-input"
+              placeholder="Note (optional)"
+              aria-label="Note"
+            />
+          </div>
         </div>
       </template>
 
       <!-- Item-name autocomplete suggestions, filled by add.js -->
       <datalist id="itemNameSuggestions"></datalist>
 
-      <div class="button-row">
-        <button id="addAnotherItemBtn" class="btn btn-secondary" type="button">
-          + Add Another Item
-        </button>
-        <button id="saveExpensesBtn" class="btn btn-primary" type="button">
-          💾 Save
-        </button>
-      </div>
+      <button id="addAnotherItemBtn" class="btn btn-secondary add-item-btn" type="button">
+        + Add Another Item
+      </button>
 
-      <!-- Shown only when saving fails because of no internet -->
-      <p id="draftMessage" class="error-text hidden">
-        Internet failed. Draft saved locally.
-      </p>
+      <!-- Shown when some entries are still waiting to upload -->
+      <p id="draftMessage" class="error-text hidden"></p>
       <button id="syncLaterBtn" class="btn btn-secondary hidden" type="button">
         🔁 Sync Later
       </button>
+
+      <!-- Sticky bar: always visible at the bottom of the Add screen -->
+      <div class="add-bar" id="addBar">
+        <div class="add-bar-info">
+          <span id="addBarTotal" class="add-bar-total">₹0</span>
+          <span id="addBarCount" class="add-bar-count">0 items</span>
+        </div>
+        <button id="calcBarBtn" class="calc-bar-btn" type="button" title="Calculator" aria-label="Calculator">🧮</button>
+        <button id="saveExpensesBtn" class="btn btn-primary" type="button" disabled>
+          💾 Save
+        </button>
+      </div>
     </section>
 
     <!-- ================================================
          SECTION 3: SETTLE / CLEAR PAYMENT
     ================================================ -->
-    <section id="settle" class="section fade-in-section">
+    <section id="settle" class="section">
       <h2 class="section-title">🤝 Settle Up</h2>
 
       <!-- Live preview of totals, before clearing -->
@@ -293,7 +349,7 @@
     <!-- ================================================
          SECTION 4: HISTORY
     ================================================ -->
-    <section id="history" class="section fade-in-section">
+    <section id="history" class="section">
       <h2 class="section-title">📜 History</h2>
 
       <!-- Filters -->
@@ -373,7 +429,7 @@
     <!-- ================================================
          SECTION 5: ANALYSIS
     ================================================ -->
-    <section id="analysis" class="section fade-in-section">
+    <section id="analysis" class="section">
       <h2 class="section-title">📈 Analysis</h2>
 
       <!-- Period picker: Weekly / Monthly / Custom -->
@@ -484,12 +540,29 @@
       <button data-calc=".">.</button>
       <button data-calc="=" class="calc-equal">=</button>
     </div>
+
+    <button id="calculatorUseBtn" class="calculator-use" type="button">
+      ✓ Use in Amount
+    </button>
   </div>
 </div>
 
 <script>
 const PASSWORD = "1991";
-const pass = prompt("🔐 ENTER ACCESS KEY");
+
+// Already unlocked on this device? Don't ask again on every visit.
+let alreadyUnlocked = false;
+try {
+  alreadyUnlocked = localStorage.getItem("ew_unlocked") === "1";
+} catch (e) {}
+
+const pass = alreadyUnlocked ? PASSWORD : prompt("🔐 ENTER ACCESS KEY");
+
+if (pass === PASSWORD) {
+  try {
+    localStorage.setItem("ew_unlocked", "1");
+  } catch (e) {}
+}
 
 if (pass !== PASSWORD) {
 
@@ -597,22 +670,22 @@ throw new Error();
   </footer>
 
   <!-- ====================================================
-       SCRIPTS
+       SCRIPTS  (defer = page shows first, scripts run after)
        Order matters here!
-       1. Chart.js (from CDN) — needed for the Analysis charts
-       2. config.js  — constants + shared helper functions (load first)
-       3. api.js     — talks to Apps Script
-       4. auth.js    — password handling
-       5. The rest   — one file per section
+       1. config.js  — constants + shared helper functions (load first)
+       2. api.js     — talks to Apps Script (cache + dedupe)
+       3. auth.js    — password handling
+       4. The rest   — one file per section
   ==================================================== -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="config.js?v=1"></script>
-<script src="api.js?v=1"></script>
-<script src="auth.js?v=1"></script>
-<script src="dashboard.js?v=1"></script>
-<script src="add.js?v=1"></script>
-<script src="history.js?v=10"></script>
-<script src="settle.js?v=1"></script>
-<script src="analysis.js?v=1"></script>
+<!-- Chart.js is no longer loaded here. analysis.js downloads it
+     only when you open the Analysis tab (faster first load). -->
+<script defer src="config.js?v=2"></script>
+<script defer src="api.js?v=2"></script>
+<script defer src="auth.js?v=2"></script>
+<script defer src="dashboard.js?v=2"></script>
+<script defer src="add.js?v=2"></script>
+<script defer src="history.js?v=11"></script>
+<script defer src="settle.js?v=2"></script>
+<script defer src="analysis.js?v=2"></script>
 </body>
 </html>

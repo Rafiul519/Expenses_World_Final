@@ -65,6 +65,13 @@ function writeCache(action, payload, data) {
 function invalidateCache(actions) {
   cacheGeneration++;
 
+  // Let other files (data.js) know that data changed.
+  try {
+    document.dispatchEvent(new CustomEvent("ew:invalidate", { detail: { actions: actions || [] } }));
+  } catch (e) {
+    // ignore
+  }
+
   try {
     const prefixes = (actions || []).map((a) => CACHE_PREFIX + a + ":");
     const toRemove = [];

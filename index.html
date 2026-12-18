@@ -18,8 +18,17 @@
     rel="stylesheet"
   />
 
-  <!-- Our own stylesheet (we will create this in the next step) -->
-  <link rel="stylesheet" href="style.css" />
+  <!-- Install on phone home screen (PWA) -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1F8A70" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Expenses" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+
+  <!-- Our own stylesheet -->
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
 
@@ -89,9 +98,10 @@
   <nav class="quick-tabs">
     <button data-target="addExpense" class="active">➕ Add</button>
     <button data-target="dashboard">📊 Dashboard</button>
-    <button data-target="settle">🤝 Settle</button>
+    <button data-target="settle" class="multi-only">🤝 Settle</button>
     <button data-target="history">📜 History</button>
-    <button data-target="analysis">📈 Analysis</button>
+    <button data-target="udhari" class="solo-only">🤝 Udhari</button>
+    <button data-target="analysis" class="multi-only">📈 Analysis</button>
   </nav>
 
     <!-- ================================================
@@ -101,6 +111,9 @@
     ================================================ -->
     <section id="dashboard" class="section">
       <h2 class="section-title">📊 Dashboard</h2>
+
+      <!-- SHARED-ROOM dashboard (hidden automatically in solo mode) -->
+      <div class="multi-only">
 
       <!-- Big highlight card: Current Active Bill -->
       <div class="card highlight-card">
@@ -154,6 +167,10 @@
       <button id="refreshDashboardBtn" class="btn btn-secondary" type="button">
         🔄 Refresh
       </button>
+      </div>
+
+      <!-- SOLO dashboard: month view, budget, limits. Filled by solo.js -->
+      <div id="soloDashboard" class="solo-only"></div>
     </section>
 
     <!-- ================================================
@@ -181,9 +198,20 @@
           <label for="expenseDate">Date</label>
           <input type="date" id="expenseDate" />
 
-          <label for="paidBySelect">Paid By</label>
-          <!-- Options are loaded from the Roommates sheet by add.js -->
-          <select id="paidBySelect"></select>
+          <div class="paidby-field">
+            <label for="paidBySelect">Paid By</label>
+            <!-- Options are loaded from the Roommates sheet by add.js -->
+            <select id="paidBySelect"></select>
+          </div>
+        </div>
+
+        <!-- Cash or UPI (remembers your last choice) -->
+        <div class="pay-row">
+          <span class="pay-label">Payment</span>
+          <div class="seg" id="payModeSeg">
+            <button type="button" class="seg-btn" data-v="CASH">💵 Cash</button>
+            <button type="button" class="seg-btn" data-v="UPI">📱 UPI</button>
+          </div>
         </div>
       </div>
 
@@ -297,7 +325,7 @@
     <!-- ================================================
          SECTION 3: SETTLE / CLEAR PAYMENT
     ================================================ -->
-    <section id="settle" class="section">
+    <section id="settle" class="section multi-only">
       <h2 class="section-title">🤝 Settle Up</h2>
 
       <!-- Live preview of totals, before clearing -->
@@ -352,6 +380,24 @@
     <section id="history" class="section">
       <h2 class="section-title">📜 History</h2>
 
+      <!-- Search (instant, no server call) + CSV backup -->
+      <div class="card search-card">
+        <input
+          type="search"
+          id="historySearch"
+          placeholder="🔍 Item, category ya note se dhundo"
+          autocomplete="off"
+          enterkeyhint="search"
+        />
+        <div class="search-meta">
+          <span id="historySummary"></span>
+          <button id="exportCsvBtn" class="link-btn" type="button">⬇️ CSV Backup</button>
+        </div>
+      </div>
+
+      <!-- Price trend of the searched item (filled by history.js) -->
+      <div id="rateTrend"></div>
+
       <!-- Filters -->
       <div class="card filters">
         <label for="filterStatus">Status</label>
@@ -396,8 +442,10 @@
           <label for="editDate">Date</label>
           <input type="date" id="editDate" />
 
-          <label for="editPaidBy">Paid By</label>
-          <select id="editPaidBy"></select>
+          <div class="paidby-field">
+            <label for="editPaidBy">Paid By</label>
+            <select id="editPaidBy"></select>
+          </div>
 
           <label for="editItemName">Item Name</label>
           <input type="text" id="editItemName" />
@@ -407,6 +455,13 @@
 
           <label for="editAmount">Amount</label>
           <input type="number" id="editAmount" min="0" step="0.01" />
+
+          <label for="editPayMode">Payment</label>
+          <select id="editPayMode">
+            <option value="">— (set nahi)</option>
+            <option value="CASH">💵 Cash</option>
+            <option value="UPI">📱 UPI</option>
+          </select>
 
           <label for="editQuantity">Quantity (optional)</label>
           <input type="number" id="editQuantity" min="0" step="0.01" />
@@ -427,9 +482,68 @@
     </section>
 
     <!-- ================================================
+         SECTION: UDHARI  (solo mode only)
+         Money lent to friends. It is NOT counted in monthly
+         spending or budget. udhari.js handles it.
+    ================================================ -->
+    <section id="udhari" class="section solo-only">
+      <h2 class="section-title">🤝 Udhari</h2>
+      <p class="soft-note">
+        Dost ko diya hua <b>returnable</b> paisa. Ye monthly kharch aur budget me <b>count nahi</b> hota.
+      </p>
+
+      <div class="card highlight-card">
+        <p class="card-label">Kul udhari baaki</p>
+        <p class="card-value" id="udhariTotal">₹0</p>
+        <p class="card-sub" id="udhariSub">Loading...</p>
+      </div>
+
+      <div class="card">
+        <h3>Kis ke paas kitna</h3>
+        <div id="udhariFriends" class="list"></div>
+      </div>
+
+      <div class="card" id="udhariFormCard">
+        <h3 id="udhariFormTitle">➕ Nayi entry</h3>
+
+        <div class="seg" id="udhariKindSeg">
+          <button type="button" class="seg-btn" data-v="udhari">💸 Maine diya</button>
+          <button type="button" class="seg-btn" data-v="return">↩️ Wapas mila</button>
+        </div>
+
+        <label for="udhariFriend">Dost ka naam</label>
+        <input type="text" id="udhariFriend" list="udhariFriendList" placeholder="e.g. Rahul" autocomplete="off" />
+        <datalist id="udhariFriendList"></datalist>
+
+        <label for="udhariAmount">Amount</label>
+        <input type="number" id="udhariAmount" inputmode="decimal" min="0" step="0.01" placeholder="₹" />
+
+        <label for="udhariDate">Date</label>
+        <input type="date" id="udhariDate" />
+
+        <label>Kaise</label>
+        <div class="seg" id="udhariPaySeg">
+          <button type="button" class="seg-btn" data-v="CASH">💵 Cash</button>
+          <button type="button" class="seg-btn" data-v="UPI">📱 UPI</button>
+        </div>
+
+        <label for="udhariNote">Note (optional)</label>
+        <input type="text" id="udhariNote" placeholder="e.g. bike repair ke liye" autocomplete="off" />
+
+        <button id="udhariSaveBtn" class="btn btn-primary udhari-save" type="button">💾 Save</button>
+      </div>
+
+      <div class="card">
+        <h3>Haal ki entries</h3>
+        <div id="udhariRecent" class="list"></div>
+        <p class="soft-note">Galti ho gayi? History me us entry ko Edit ya Delete kar sakte ho.</p>
+      </div>
+    </section>
+
+    <!-- ================================================
          SECTION 5: ANALYSIS
     ================================================ -->
-    <section id="analysis" class="section">
+    <section id="analysis" class="section multi-only">
       <h2 class="section-title">📈 Analysis</h2>
 
       <!-- Period picker: Weekly / Monthly / Custom -->
@@ -679,13 +793,24 @@ throw new Error();
   ==================================================== -->
 <!-- Chart.js is no longer loaded here. analysis.js downloads it
      only when you open the Analysis tab (faster first load). -->
-<script defer src="config.js?v=2"></script>
-<script defer src="api.js?v=2"></script>
-<script defer src="auth.js?v=2"></script>
-<script defer src="dashboard.js?v=2"></script>
-<script defer src="add.js?v=2"></script>
-<script defer src="history.js?v=11"></script>
-<script defer src="settle.js?v=2"></script>
-<script defer src="analysis.js?v=2"></script>
+<script defer src="config.js?v=3"></script>
+<script defer src="api.js?v=3"></script>
+<script defer src="auth.js?v=3"></script>
+<script defer src="data.js?v=3"></script>
+<script defer src="dashboard.js?v=3"></script>
+<script defer src="add.js?v=3"></script>
+<script defer src="history.js?v=3"></script>
+<script defer src="settle.js?v=3"></script>
+<script defer src="analysis.js?v=3"></script>
+<script defer src="solo.js?v=3"></script>
+<script defer src="udhari.js?v=3"></script>
+<script>
+  // Lets the app be installed on the phone home screen and open offline.
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+</script>
 </body>
 </html>

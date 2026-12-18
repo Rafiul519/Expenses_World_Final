@@ -41,6 +41,7 @@ const addEls = {
   barTotal: document.getElementById("addBarTotal"),
   barCount: document.getElementById("addBarCount"),
   billChip: document.getElementById("billChip"),
+  payModeSeg: document.getElementById("payModeSeg"),
   section: document.getElementById("addExpense")
 };
 
@@ -54,6 +55,11 @@ let aliasIndex = [];
 let lastAmountInput = null;
 let knownBill = null; // last bill amount known from the server
 
+let payControl = null;      // Cash | UPI toggle
+let monthSpent = null;      // solo mode: this month's spending (udhari not included)
+let monthBudget = 0;        // solo mode: monthly budget, if set
+
+const LAST_PAY_KEY = "ew_last_pay";
 const FREQ_KEY = "ew_item_freq_v1";
 const LAST_PAIDBY_KEY = "ew_last_paidby";
 
@@ -638,8 +644,12 @@ function updateAddBar() {
   if (addEls.saveBtn) addEls.saveBtn.disabled = items.length === 0;
 }
 
-function pendingTotal() {
+function pendingTotal(monthOnly) {
+  const thisMonth = ewMonthKey();
+
   return getQueue().reduce((sum, job) => {
+    if (monthOnly && String(job.date || "").slice(0, 7) !== thisMonth) return sum;
+
     return (
       sum +
       (job.items || []).reduce((s, item) => s + safeNumber(item.amount), 0)
@@ -648,9 +658,25 @@ function pendingTotal() {
 }
 
 function refreshBillChip(bump) {
-  if (!addEls.billChip || knownBill === null) return;
+  if (!addEls.billChip) return;
 
-  addEls.billChip.textContent = "Bill: " + formatMoney(knownBill + pendingTotal());
+  if (document.body.dataset.mode === "solo") {
+    // Solo: show THIS MONTH's spending (udhari is never included).
+    if (monthSpent === null) {
+      addEls.billChip.textContent = "";
+      return;
+    }
+
+    addEls.billChip.textContent =
+      "Is mahine: " + formatMoney(monthSpent + pendingTotal(true)) +
+      (monthBudget > 0 ? " / " + formatMoney(monthBudget) : "");
+    addEls.billChip.title = "Is mahine ka kharch (udhari alag hai)";
+  } else {
+    if (knownBill === null) return;
+
+    addEls.billChip.textContent = "Bill: " + formatMoney(knownBill + pendingTotal(false));
+    addEls.billChip.title = "Current active bill";
+  }
 
   if (bump) {
     addEls.billChip.classList.remove("bump");
@@ -659,9 +685,16 @@ function refreshBillChip(bump) {
   }
 }
 
-// dashboard.js calls this whenever it gets the latest bill.
+// dashboard.js calls this whenever it gets the latest shared bill.
 window.updateBillChip = function (totalActive) {
   knownBill = safeNumber(totalActive);
+  refreshBillChip(false);
+};
+
+// solo.js calls this with this month's spending + budget.
+window.setMonthChip = function (spent, budget) {
+  monthSpent = safeNumber(spent);
+  monthBudget = safeNumber(budget);
   refreshBillChip(false);
 };
 
@@ -691,7 +724,10 @@ function updateCtxSummary() {
 
   const person = addEls.paidBySelect.value || "…";
 
-  addEls.ctxSummary.textContent = "📅 " + dateLabel + "  ·  👤 " + person;
+  const isSolo = document.body.dataset.mode === "solo";
+
+  addEls.ctxSummary.textContent =
+    "📅 " + dateLabel + (isSolo ? "" : "  ·  👤 " + person);
 }
 
 // ============================================================
@@ -789,6 +825,10 @@ async function flushQueue(manual) {
         setQueue(queue);
 
         if (knownBill !== null) knownBill += jobTotal;
+
+        if (monthSpent !== null && String(job.date || "").slice(0, 7) === ewMonthKey()) {
+          monthSpent += jobTotal;
+        }
         updateQueueUI();
       } catch (error) {
         console.error("Background save failed:", error);
@@ -868,6 +908,14 @@ async function handleSaveExpenses() {
   };
 
   if (!validateExpenseData(data)) return;
+
+  // Cash / UPI goes into the Note as a small tag (hidden in the app).
+  const pay = payControl ? payControl.get() : "";
+
+  data.items = data.items.map((item) => ({
+    ...item,
+    note: ewBuildNote({ pay: pay, note: item.note })
+  }));
 
   // First save of a session asks for the household password once.
   try {
@@ -1069,6 +1117,27 @@ function initAddExpense() {
   if (!addEls.itemRowsContainer) return;
 
   addEls.expenseDate.value = getTodayInputDate();
+
+  let savedPay = "CASH";
+  try {
+    savedPay = localStorage.getItem(LAST_PAY_KEY) === "UPI" ? "UPI" : "CASH";
+  } catch (e) {
+    savedPay = "CASH";
+  }
+
+  payControl = ewSeg(addEls.payModeSeg, savedPay, (value) => {
+    try {
+      localStorage.setItem(LAST_PAY_KEY, value);
+    } catch (e) {
+      // ignore
+    }
+  });
+
+  // Solo <-> shared layout changes what the top line and chip show.
+  ewOnMode(() => {
+    updateCtxSummary();
+    refreshBillChip(false);
+  });
 
   addCategories = DEFAULT_CATEGORY_ALIASES;
   buildAliasIndex();

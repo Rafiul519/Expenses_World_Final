@@ -204,12 +204,33 @@ function initDashboard() {
     });
   }
 
-  // Needed in the background for the "current bill" chip on the Add screen.
-  loadDashboard({ deferHistory: true });
+  // The shared-room bill is only needed when there is more than one
+  // person. In solo mode solo.js shows the dashboard instead
+  // (so we save one server call).
+  let started = false;
+
+  function startOnce() {
+    if (started) return;
+    started = true;
+    loadDashboard({ deferHistory: true });
+  }
+
+  ewOnMode(function (mode) {
+    if (mode === "multi") startOnce();
+  });
+
+  // First-ever visit: the mode is not known until Roommates load.
+  // If that is slow or fails, fall back to the shared dashboard.
+  if (!ewMode.known) {
+    setTimeout(function () {
+      if (!ewMode.known) startOnce();
+    }, 4000);
+  }
 
   // When the Dashboard tab opens, refresh if data is older than 20 seconds.
   document.addEventListener("ew:tab", function (event) {
     if (event.detail.id !== "dashboard") return;
+    if (ewMode.value === "solo") return;
 
     if (Date.now() - dashboardLastFetch > 20000) {
       loadDashboard();

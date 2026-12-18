@@ -316,6 +316,7 @@ input[type="text"],
 input[type="number"],
 input[type="date"],
 input[type="password"],
+input[type="search"],
 select {
   width: 100%;
   padding: 10px 12px;
@@ -1196,3 +1197,387 @@ body[data-tab="addExpense"] .app-footer {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* ============================================================
+   15. v3 — SOLO MODE, CASH/UPI, UDHARI, SEARCH, TRENDS
+   ============================================================ */
+
+/* --- Mode switching (body[data-mode] is set by data.js) --- */
+body[data-mode="solo"] .multi-only { display: none !important; }
+body:not([data-mode="solo"]) .solo-only { display: none !important; }
+body[data-mode="solo"] .paidby-field { display: none; }
+
+.soft-note {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  margin: 6px 0 10px;
+}
+
+.link-btn {
+  background: none;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 2px;
+}
+
+.bad  { color: var(--color-danger); }
+.good { color: var(--color-primary); }
+
+/* --- Segmented toggle (Cash | UPI, Diya | Wapas) --- */
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background-color: var(--color-primary-light);
+  border-radius: 12px;
+}
+.seg-btn {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-primary-dark);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+.seg-btn.active {
+  background-color: var(--color-primary);
+  color: white;
+  box-shadow: 0 3px 10px rgba(31, 138, 112, 0.28);
+}
+
+.pay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+.pay-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.pay-row .seg {
+  width: 210px;
+  max-width: 70%;
+}
+
+/* --- History: search, badges, price trend --- */
+.search-card {
+  padding: 12px 16px;
+}
+.search-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.badge-pay    { background-color: #EAF0FF; color: #3550B5; }
+.badge-udhari { background-color: #FFF4D6; color: #8A6100; }
+.badge-return { background-color: #E3F5EF; color: var(--color-primary-dark); }
+
+.expense-item .expense-amount.udhari-amt {
+  color: #8A6100;
+}
+
+.trend-card h3 { margin-bottom: 6px; }
+.trend-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.trend-big {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+}
+.trend-delta {
+  font-size: 13px;
+  font-weight: 600;
+}
+.trend-delta.up   { color: var(--color-danger); }
+.trend-delta.down { color: var(--color-primary); }
+.trend-delta.same { color: var(--color-text-muted); }
+
+.spark {
+  width: 100%;
+  height: 56px;
+  margin-top: 6px;
+}
+.spark-line {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.spark-dot { fill: var(--color-accent); }
+
+.trend-meta {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  margin: 6px 0;
+}
+
+/* --- Solo dashboard --- */
+.month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.month-title {
+  flex: 1;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.2;
+}
+.month-title .link-btn {
+  display: block;
+  margin: 2px auto 0;
+  font-family: var(--font-body);
+}
+.month-btn {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary-dark);
+  font-size: 16px;
+  box-shadow: var(--shadow-card);
+}
+.month-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.month-btn:active:not(:disabled) { transform: scale(0.92); }
+
+.budget-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.budget-pct.ok   { color: var(--color-primary); }
+.budget-pct.warn { color: #C98400; }
+.budget-pct.over { color: var(--color-danger); }
+.budget-line {
+  font-size: 13.5px;
+  margin: 8px 0 0;
+  line-height: 1.45;
+}
+.budget-card .btn { margin-top: 10px; margin-bottom: 0; }
+
+.bar {
+  height: 10px;
+  border-radius: 999px;
+  background-color: var(--color-primary-light);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+.bar-fill.ok   { background-color: var(--color-primary); }
+.bar-fill.warn { background-color: #F2A92D; }
+.bar-fill.over { background-color: var(--color-danger); }
+
+.alert-box {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background-color: #FFF4D6;
+  color: #7A5600;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.delta {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.delta.same { color: var(--color-text-muted); }
+
+.cat-row { margin-bottom: 14px; }
+.cat-row:last-child { margin-bottom: 0; }
+.cat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+.cat-name { font-weight: 600; }
+.cat-amt { font-weight: 700; }
+.cat-amt small {
+  font-weight: 500;
+  color: var(--color-text-muted);
+  margin-left: 4px;
+}
+.cat-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.stack-bar {
+  display: flex;
+  height: 12px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: var(--color-primary-light);
+}
+.stack-seg { height: 100%; }
+.pay-cash { background-color: var(--color-primary); }
+.pay-upi  { background-color: #4C6EF5; }
+.pay-none { background-color: #B8C5C0; }
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+
+.trend-bars {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+.trend-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  padding: 2px 0;
+}
+.trend-val {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.trend-bar {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 76px;
+}
+.trend-bar > span {
+  display: block;
+  width: 100%;
+  background-color: #BFE6D9;
+  border-radius: 6px 6px 0 0;
+}
+.trend-col.selected .trend-bar > span { background-color: var(--color-primary); }
+.trend-col.selected .trend-lbl { color: var(--color-primary-dark); font-weight: 700; }
+.trend-lbl {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.udhari-peek {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.udhari-peek h3 { margin-bottom: 2px; }
+.udhari-peek .soft-note { margin: 0; }
+.udhari-peek .btn { width: auto; margin: 0; padding: 10px 14px; white-space: nowrap; }
+
+.settings-card h4 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+.limit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.limit-row span { flex: 1; font-weight: 600; font-size: 14px; }
+.limit-row input { flex: 0 0 130px; width: 130px; text-align: right; margin: 0; }
+
+#soloSettings, #soloFooter { margin-top: 4px; }
+#soloSettings > .btn, #soloFooter > .btn { margin-bottom: 12px; }
+
+/* --- Udhari tab --- */
+.friend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.friend-row:last-child { border-bottom: none; }
+.friend-info { display: flex; flex-direction: column; min-width: 0; }
+.friend-info small { color: var(--color-text-muted); font-size: 12px; margin-top: 2px; }
+.friend-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.friend-bal {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: #8A6100;
+}
+.friend-bal.settled { color: var(--color-primary); font-size: 14px; }
+.friend-bal.over { color: var(--color-danger); font-size: 14px; }
+.friend-actions { display: flex; gap: 6px; }
+.mini-btn {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.mini-btn:active { transform: scale(0.94); }
+
+.list-row .value.give { color: #8A6100; }
+.list-row .value.ret  { color: var(--color-primary); }
+
+#udhariFormCard .seg { margin-bottom: 4px; }
+.udhari-save { margin-top: 14px; margin-bottom: 0; }
